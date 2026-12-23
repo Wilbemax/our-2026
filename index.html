@@ -1,0 +1,30 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><link rel="icon" href="data:,"><title>Наш 2026</title>
+<body style="margin:0"><div id="root"></div><div id="wait" style="position:fixed;inset:0;background:#050505;color:#ff99e6;display:grid;place-items:center;text-align:center;font:700 24px system-ui">Открываю подарок…</div>
+<script type="module">
+const status=document.querySelector('#wait')
+async function start(){
+ const raw=location.hash.slice(1).replaceAll('-','+').replaceAll('_','/')
+ if(!raw){status.textContent='Открой полную ссылку на подарок';return}
+ const key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(raw),c=>c.charCodeAt(0)),'AES-GCM',false,['decrypt'])
+ const response=await fetch('./gift.bin')
+ if(!response.ok)throw Error()
+ const buf=await response.arrayBuffer()
+ const bytes=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12)},key,buf.slice(12)))
+ const end=bytes.indexOf(10)
+ const decode=b=>new TextDecoder().decode(b)
+ const map=JSON.parse(decode(bytes.subarray(0,end)))
+ let js='',css=''
+ const urls=new Map()
+ for(const [path,type,a,b] of map){
+  const part=bytes.subarray(end+1+a,end+1+b)
+  if(type==='text/javascript')js=decode(part)
+  else if(type==='text/css')css=decode(part)
+  else urls.set(path,URL.createObjectURL(new Blob([part],{type})))
+ }
+ for(const [path,url] of urls){js=js.replaceAll(path,url);css=css.replaceAll(path,url)}
+ const style=document.createElement('style');style.textContent=css;document.head.append(style)
+ await import(URL.createObjectURL(new Blob([js],{type:'text/javascript'})))
+ status.remove()
+}
+start().catch(()=>status.textContent='Не удалось открыть подарок. Проверь ссылку и подключение.')
+</script></body></html>
